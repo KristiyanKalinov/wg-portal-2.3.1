@@ -117,6 +117,16 @@ http://localhost:8787/metrics
 - Clickable device rows.
 - Detailed API error messages.
 
+### 9. Group Management
+
+Administrators can create, edit, rename and delete peer groups from the web UI.
+
+- Group names support Unicode, including Cyrillic.
+- Renaming a group moves all assigned peers to the new name.
+- Deleting a group clears the group assignment from its peers.
+- Group changes are written to the container log and to the audit log.
+- The group name is encoded as UTF-8 before base64url encoding, so non-Latin names work in edit/delete API calls.
+
 ## Statistics Configuration
 
 Default configuration:
@@ -163,6 +173,20 @@ DELETE /api/v0/peer/iface/{iface}/history
 Administrator privileges required.
 
 The operation generates an audit event.
+
+### Groups
+
+```http
+GET    /api/v0/group/all
+GET    /api/v0/group/{id}
+POST   /api/v0/group/new
+PUT    /api/v0/group/{id}
+DELETE /api/v0/group/{id}
+```
+
+Administrator privileges required. `{id}` is the UTF-8 group name encoded as
+base64url (`+` → `.`, `/` → `_`, `=` → `-`). Create, update/rename and delete
+operations are logged to the application log and generate audit entries.
 
 ## Installation with Docker
 

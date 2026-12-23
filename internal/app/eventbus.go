@@ -51,5 +51,6 @@ const TopicAuditLoginFailed = "audit:login:failed"
 const TopicAuditInterfaceChanged = "audit:interface:changed"
 const TopicAuditPeerChanged = "audit:peer:changed"
 const TopicAuditStatisticsChanged = "audit:statistics:changed"
+const TopicAuditGroupChanged = "audit:group:changed"
 
 // endregion audit-events

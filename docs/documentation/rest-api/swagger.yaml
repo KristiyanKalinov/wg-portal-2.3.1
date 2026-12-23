@@ -297,6 +297,11 @@ definitions:
                 allOf:
                     - $ref: '#/definitions/models.ConfigOption-uint32'
                 description: FirewallMark is an optional firewall mark which is used to handle peer traffic.
+            Group:
+                description: Group is the name of the group the peer is assigned to.
+                example: sales
+                maxLength: 64
+                type: string
             Identifier:
                 description: Identifier is the unique identifier of the peer. It is always equal to the public key of the peer.
                 example: xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=

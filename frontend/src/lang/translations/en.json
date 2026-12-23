@@ -43,7 +43,40 @@
     "login": "Login",
     "logout": "Logout",
     "keygen": "Key Generator",
-    "calculator": "IP Calculator"
+    "calculator": "IP Calculator",
+    "groups": "Groups"
+  },
+  "groups": {
+    "headline": "Group Administration",
+    "all": "All groups",
+    "no-group": {
+      "label": "No group",
+      "headline": "No groups found...",
+      "abstract": "Click the plus button above to create a new group."
+    },
+    "table-heading": {
+      "name": "Group",
+      "description": "Description",
+      "peers": "Devices"
+    },
+    "button-add-group": "Add group",
+    "button-edit-group": "Edit group",
+    "button-delete-group": "Delete group",
+    "confirm-delete": "Delete group \"{name}\"? All devices in this group will be unassigned.",
+    "modal": {
+      "new": "New Group",
+      "edit": "Edit Group",
+      "name": {
+        "label": "Group name",
+        "placeholder": "e.g. sales"
+      },
+      "description": {
+        "label": "Description",
+        "placeholder": "Optional description"
+      },
+      "save-failed": "Failed to save group",
+      "delete-failed": "Failed to delete group"
+    }
   },
   "home": {
     "headline": "WireGuard® VPN Portal",

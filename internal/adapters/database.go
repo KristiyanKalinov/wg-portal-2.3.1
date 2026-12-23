@@ -227,6 +227,7 @@ func (r *SqlRepo) migrate() error {
 	slog.Debug("running migration: user webauthn credentials", "result",
 		r.db.AutoMigrate(&domain.UserWebauthnCredential{}))
 	slog.Debug("running migration: interface", "result", r.db.AutoMigrate(&domain.Interface{}))
+	slog.Debug("running migration: group", "result", r.db.AutoMigrate(&domain.Group{}))
 	slog.Debug("running migration: peer", "result", r.db.AutoMigrate(&domain.Peer{}))
 	slog.Debug("running migration: peer status", "result", r.db.AutoMigrate(&domain.PeerStatus{}))
 	slog.Debug("running migration: peer connection events", "result", r.db.AutoMigrate(&domain.PeerConnectionEvent{}))
@@ -322,6 +323,46 @@ func (r *SqlRepo) migrate() error {
 		slog.Debug("fixed zero created_at timestamps for users", "schema_version", schemaVersion)
 
 		existingSysStat, err = r.addMigration(schemaVersion) // ensure that follow-up checks test against the latest version
+		if err != nil {
+			return err
+		}
+	}
+
+	// Migration: 4 --> 5
+	if existingSysStat.SchemaVersion == 4 {
+		const schemaVersion = 5
+		err := r.db.Transaction(func(tx *gorm.DB) error {
+			var names []string
+			if err := tx.Model(&domain.Peer{}).
+				Select("DISTINCT group_name").
+				Where("group_name <> '' AND group_name IS NOT NULL").
+				Pluck("group_name", &names).Error; err != nil {
+				return err
+			}
+
+			now := time.Now()
+			for _, name := range names {
+				group := domain.Group{
+					BaseModel: domain.BaseModel{
+						CreatedBy: domain.CtxSystemDBMigrator,
+						UpdatedBy: domain.CtxSystemDBMigrator,
+						CreatedAt: now,
+						UpdatedAt: now,
+					},
+					Name: name,
+				}
+				if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&group).Error; err != nil {
+					return err
+				}
+			}
+
+			slog.Debug("migrated peer groups", "count", len(names), "schema_version", schemaVersion)
+			return nil
+		})
+		if err != nil {
+			return fmt.Errorf("failed to migrate peer groups: %w", err)
+		}
+		existingSysStat, err = r.addMigration(schemaVersion)
 		if err != nil {
 			return err
 		}
@@ -837,6 +878,171 @@ func (r *SqlRepo) GetUsedIpsPerSubnet(ctx context.Context, subnets []domain.Cidr
 }
 
 // endregion peers
+
+// region groups
+
+// GetAllGroups returns all groups along with the number of peers assigned to each group.
+func (r *SqlRepo) GetAllGroups(ctx context.Context) ([]domain.Group, error) {
+	var groups []domain.Group
+	if err := r.db.WithContext(ctx).Order("name").Find(&groups).Error; err != nil {
+		return nil, err
+	}
+
+	var counts []struct {
+		GroupName string `gorm:"column:group_name"`
+		Count     int    `gorm:"column:count"`
+	}
+	if err := r.db.WithContext(ctx).Model(&domain.Peer{}).
+		Select("group_name, COUNT(*) AS count").
+		Where("group_name <> '' AND group_name IS NOT NULL").
+		Group("group_name").Scan(&counts).Error; err != nil {
+		return nil, err
+	}
+	countMap := make(map[string]int, len(counts))
+	for _, c := range counts {
+		countMap[c.GroupName] = c.Count
+	}
+	for i := range groups {
+		groups[i].PeerCount = countMap[groups[i].Name]
+	}
+
+	return groups, nil
+}
+
+// GetGroup returns the group with the given name.
+// If no group is found, an error domain.ErrNotFound is returned.
+func (r *SqlRepo) GetGroup(ctx context.Context, name string) (*domain.Group, error) {
+	var group domain.Group
+	if err := r.db.WithContext(ctx).Where("name = ?", name).First(&group).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&domain.Peer{}).Where("group_name = ?", name).Count(&count).Error; err != nil {
+		return nil, err
+	}
+	group.PeerCount = int(count)
+
+	return &group, nil
+}
+
+// CreateGroup creates a new group. If a group with the same name already exists, domain.ErrDuplicateEntry is returned.
+func (r *SqlRepo) CreateGroup(ctx context.Context, group *domain.Group) (*domain.Group, error) {
+	group.Sanitize()
+	if err := group.Validate(); err != nil {
+		return nil, err
+	}
+
+	var existing domain.Group
+	err := r.db.WithContext(ctx).Where("name = ?", group.Name).First(&existing).Error
+	if err == nil {
+		return nil, domain.ErrDuplicateEntry
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
+	ui := domain.GetUserInfo(ctx)
+	now := time.Now()
+	group.BaseModel = domain.BaseModel{
+		CreatedBy: ui.UserId(),
+		UpdatedBy: ui.UserId(),
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	group.PeerCount = 0
+	if err := r.db.WithContext(ctx).Create(group).Error; err != nil {
+		return nil, err
+	}
+
+	return group, nil
+}
+
+// UpdateGroup updates the group currently named currentName. If the name changes, all peers assigned to the old
+// group are moved to the new name in the same transaction.
+func (r *SqlRepo) UpdateGroup(ctx context.Context, currentName string, group *domain.Group) (*domain.Group, error) {
+	group.Sanitize()
+	if err := group.Validate(); err != nil {
+		return nil, err
+	}
+
+	ui := domain.GetUserInfo(ctx)
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing domain.Group
+		if err := tx.Where("name = ?", currentName).First(&existing).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
+		}
+
+		if group.Name != currentName {
+			var duplicate domain.Group
+			err := tx.Where("name = ?", group.Name).First(&duplicate).Error
+			if err == nil {
+				return domain.ErrDuplicateEntry
+			}
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+
+			if err := tx.Model(&domain.Group{}).Where("name = ?", currentName).
+				Updates(map[string]any{
+					"name":        group.Name,
+					"description": group.Description,
+					"updated_by":  ui.UserId(),
+					"updated_at":  time.Now(),
+				}).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&domain.Peer{}).Where("group_name = ?", currentName).
+				Update("group_name", group.Name).Error; err != nil {
+				return err
+			}
+		} else {
+			if err := tx.Model(&domain.Group{}).Where("name = ?", currentName).
+				Updates(map[string]any{
+					"description": group.Description,
+					"updated_by":  ui.UserId(),
+					"updated_at":  time.Now(),
+				}).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return r.GetGroup(ctx, group.Name)
+}
+
+// DeleteGroup deletes the group with the given name and removes the group assignment from all its peers.
+func (r *SqlRepo) DeleteGroup(ctx context.Context, name string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing domain.Group
+		if err := tx.Where("name = ?", name).First(&existing).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
+		}
+
+		if err := tx.Model(&domain.Peer{}).Where("group_name = ?", name).
+			Update("group_name", "").Error; err != nil {
+			return err
+		}
+
+		return tx.Where("name = ?", name).Delete(&existing).Error
+	})
+}
+
+// endregion groups
 
 // region users
 

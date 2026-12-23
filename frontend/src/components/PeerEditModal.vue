@@ -1,6 +1,7 @@
 <script setup>
 import Modal from "./Modal.vue";
 import { peerStore } from "@/stores/peers";
+import { groupStore } from "@/stores/groups";
 import { interfaceStore } from "@/stores/interfaces";
 import { computed, ref, watch } from "vue";
 import { useI18n } from 'vue-i18n';
@@ -15,6 +16,7 @@ import { profileStore } from "@/stores/profile";
 const { t } = useI18n()
 
 const peers = peerStore()
+const groups = groupStore()
 const interfaces = interfaceStore()
 const profile = profileStore()
 
@@ -80,6 +82,8 @@ const isDeleting = ref(false)
 
 watch(() => props.visible, async (newValue, oldValue) => {
   if (oldValue === false && newValue === true) { // if modal is shown
+    await groups.LoadGroups()
+
     if (!selectedPeer.value) {
       await peers.PreparePeer(selectedInterface.value.Identifier)
 
@@ -167,6 +171,10 @@ watch(() => props.visible, async (newValue, oldValue) => {
         !formData.value.PostDown.Overridable) {
         formData.value.IgnoreGlobalSettings = true
       }
+    }
+
+    if (!groups.Find(formData.value.Group)) {
+      formData.value.Group = ""
     }
   }
 }
@@ -325,9 +333,11 @@ async function del() {
             v-model="formData.DisplayName">
         </div>
         <div class="form-group">
-          <label class="form-label mt-4">Group</label>
-          <input type="text" class="form-control" placeholder="e.g. sales"
-            v-model="formData.Group">
+          <label class="form-label mt-4" for="peerGroup">{{ $t('groups.modal.name.label') }}</label>
+          <select id="peerGroup" class="form-select" v-model="formData.Group">
+            <option value="">{{ $t('groups.no-group.label') }}</option>
+            <option v-for="g in groups.Names" :key="g" :value="g">{{ g }}</option>
+          </select>
         </div>
         <div class="form-group">
           <label class="form-label mt-4">{{ $t('modals.peer-edit.linked-user.label') }}</label>

@@ -56,11 +56,17 @@ type PeerService interface {
 	BulkUpdate(context.Context, []domain.PeerIdentifier, func(*domain.Peer)) error
 }
 
+type GroupValidator interface {
+	// ValidatePeerGroup ensures that the given group is empty or refers to an existing group.
+	ValidatePeerGroup(ctx context.Context, name string) error
+}
+
 type PeerEndpoint struct {
-	cfg           *config.Config
-	peerService   PeerService
-	authenticator Authenticator
-	validator     Validator
+	cfg            *config.Config
+	peerService    PeerService
+	groupValidator GroupValidator
+	authenticator  Authenticator
+	validator      Validator
 }
 
 func NewPeerEndpoint(
@@ -68,12 +74,14 @@ func NewPeerEndpoint(
 	authenticator Authenticator,
 	validator Validator,
 	peerService PeerService,
+	groupValidator GroupValidator,
 ) PeerEndpoint {
 	return PeerEndpoint{
-		cfg:           cfg,
-		peerService:   peerService,
-		authenticator: authenticator,
-		validator:     validator,
+		cfg:            cfg,
+		peerService:    peerService,
+		groupValidator: groupValidator,
+		authenticator:  authenticator,
+		validator:      validator,
 	}
 }
 
@@ -230,6 +238,14 @@ func (e PeerEndpoint) handleCreatePost() http.HandlerFunc {
 			return
 		}
 
+		if e.groupValidator != nil {
+			if err := e.groupValidator.ValidatePeerGroup(r.Context(), p.Group); err != nil {
+				code, resp := parseGroupError(err)
+				respond.JSON(w, code, resp)
+				return
+			}
+		}
+
 		if p.InterfaceIdentifier != interfaceId {
 			respond.JSON(w, http.StatusBadRequest,
 				model.Error{Code: http.StatusBadRequest, Message: "interface id mismatch"})
@@ -319,6 +335,14 @@ func (e PeerEndpoint) handleUpdatePut() http.HandlerFunc {
 		if err := e.validator.Struct(p); err != nil {
 			respond.JSON(w, http.StatusBadRequest, model.Error{Code: http.StatusBadRequest, Message: err.Error()})
 			return
+		}
+
+		if e.groupValidator != nil {
+			if err := e.groupValidator.ValidatePeerGroup(r.Context(), p.Group); err != nil {
+				code, resp := parseGroupError(err)
+				respond.JSON(w, code, resp)
+				return
+			}
 		}
 
 		if p.Identifier != peerId {

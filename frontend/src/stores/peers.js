@@ -48,10 +48,6 @@ export const peerStore = defineStore('peers', {
           (p.Group || "").toLowerCase().includes(needle)
       })
     },
-    Groups: (state) => {
-      return [...new Set(state.peers.map((p) => p.Group).filter((g) => g))]
-        .sort((a, b) => a.localeCompare(b))
-    },
     Sorted: (state) => {
       return state.Filtered.slice().sort((a, b) => {
         let aValue = a[state.sortKey];

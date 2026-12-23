@@ -22,3 +22,9 @@ type StatisticsEvent struct {
 	Action    string
 	Details   string
 }
+
+type GroupEvent struct {
+	Group        domain.Group
+	PreviousName string
+	Action       string
+}

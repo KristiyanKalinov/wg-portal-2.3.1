@@ -9,6 +9,7 @@ import ActivityPanel from "@/components/ActivityPanel.vue";
 
 import {computed, onMounted, ref, watch} from "vue";
 import {peerStore} from "@/stores/peers";
+import {groupStore} from "@/stores/groups";
 import {interfaceStore} from "@/stores/interfaces";
 import {notify} from "@kyvg/vue3-notification";
 import {settingsStore} from "@/stores/settings";
@@ -18,6 +19,7 @@ import {useI18n} from "vue-i18n";
 const settings = settingsStore()
 const interfaces = interfaceStore()
 const peers = peerStore()
+const groups = groupStore()
 
 const { t } = useI18n()
 
@@ -31,6 +33,7 @@ const sortKey = ref("")
 const sortOrder = ref(1)
 const selectAll = ref(false)
 const INTERFACE_STATUS_KEY = "wg-portal.interface-status-panel"
+const INTERFACE_TAB_KEY = "wg-portal.interface-tab"
 function loadInterfaceStatusState() {
   try {
     return JSON.parse(localStorage.getItem(INTERFACE_STATUS_KEY)) || {}
@@ -38,11 +41,20 @@ function loadInterfaceStatusState() {
     return {}
   }
 }
+function loadInterfaceTab() {
+  const saved = localStorage.getItem(INTERFACE_TAB_KEY)
+  return ["peers", "activity", "problems"].includes(saved) ? saved : "peers"
+}
 const savedInterfaceStatusState = loadInterfaceStatusState()
 const showInterfaceStatus = ref(savedInterfaceStatusState.open === true)
+const activeTab = ref(loadInterfaceTab())
 
 watch(showInterfaceStatus, (open) => {
   localStorage.setItem(INTERFACE_STATUS_KEY, JSON.stringify({ open }))
+})
+
+watch(activeTab, (tab) => {
+  localStorage.setItem(INTERFACE_TAB_KEY, tab)
 })
 
 const selectedPeers = computed(() => {
@@ -172,6 +184,7 @@ function toggleSelectAll() {
 
 onMounted(async () => {
   await interfaces.LoadInterfaces()
+  await groups.LoadGroups()
   await peers.LoadPeers(undefined) // use default interface
   await peers.LoadStats(undefined) // use default interface
 })
@@ -394,10 +407,34 @@ onMounted(async () => {
     </div>
   </div>
 
-  <ActivityPanel v-if="interfaces.Count!==0" />
+  <!-- Interface tabs -->
+  <ul v-if="interfaces.Count!==0" class="nav nav-tabs mt-4">
+    <li class="nav-item">
+      <a class="nav-link" :class="{active: activeTab==='peers'}" href="#" @click.prevent="activeTab='peers'">
+        <i class="fas fa-users me-1"></i>
+        {{ interfaces.GetSelected.Mode==='server' ? $t('interfaces.headline-peers') : $t('interfaces.headline-endpoints') }}
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" :class="{active: activeTab==='activity'}" href="#" @click.prevent="activeTab='activity'">
+        <i class="fas fa-chart-line me-1"></i>
+        Activity
+      </a>
+    </li>
+    <li class="nav-item">
+      <a class="nav-link" :class="{active: activeTab==='problems'}" href="#" @click.prevent="activeTab='problems'">
+        <i class="fas fa-triangle-exclamation me-1"></i>
+        Top 5 problematic devices
+      </a>
+    </li>
+  </ul>
 
-<!-- Peer list -->
-  <div v-if="interfaces.Count!==0" class="mt-4 row">
+  <ActivityPanel v-if="interfaces.Count!==0 && activeTab==='activity'" section="activity" />
+  <ActivityPanel v-if="interfaces.Count!==0 && activeTab==='problems'" section="problems" />
+
+  <!-- Peer list -->
+  <div v-if="interfaces.Count!==0 && activeTab==='peers'">
+  <div class="mt-4 row">
     <div class="col-12 col-lg-5">
       <h2 v-if="interfaces.GetSelected.Mode==='server'" class="mt-2">{{ $t('interfaces.headline-peers') }}</h2>
       <h2 v-else class="mt-2">{{ $t('interfaces.headline-endpoints') }}</h2>
@@ -406,8 +443,8 @@ onMounted(async () => {
       <div class="form-group d-inline">
         <div class="input-group mb-3">
           <select v-model="peers.groupFilter" class="form-select" style="max-width: 11rem;" @change="peers.afterPageSizeChange()">
-            <option value="">All groups</option>
-            <option v-for="g in peers.Groups" :key="g" :value="g">{{ g }}</option>
+            <option value="">{{ $t('groups.all') }}</option>
+            <option v-for="g in groups.Names" :key="g" :value="g">{{ g }}</option>
           </select>
 
 <input v-model="peers.filter" class="form-control" :placeholder="$t('general.search.placeholder')" type="text" @keyup="peers.afterPageSizeChange">
@@ -444,7 +481,7 @@ onMounted(async () => {
           <i v-if="sortKey === 'DisplayName'" :class="sortOrder === 1 ? 'asc' : 'desc'"></i>
         </th>
         <th scope="col" @click="sortBy('Group')">
-          Group
+          {{ $t('groups.table-heading.name') }}
           <i v-if="sortKey === 'Group'" :class="sortOrder === 1 ? 'asc' : 'desc'"></i>
         </th>
         <th scope="col" @click="sortBy('UserIdentifier')">
@@ -538,6 +575,7 @@ onMounted(async () => {
         </div>
       </div>
     </div>
+  </div>
   </div>
 </template>
 <style>

@@ -15,6 +15,8 @@ type Peer struct {
 	Identifier string `json:"Identifier" example:"xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=" binding:"required,len=44"`
 	// DisplayName is a nice display name / description for the peer.
 	DisplayName string `json:"DisplayName" example:"My Peer" binding:"omitempty,max=64"`
+	// Group is the name of the group the peer is assigned to.
+	Group string `json:"Group,omitempty" example:"sales" binding:"omitempty,max=64"`
 	// UserIdentifier is the identifier of the user that owns the peer.
 	UserIdentifier string `json:"UserIdentifier" example:"uid-1234567"`
 	// InterfaceIdentifier is the identifier of the interface the peer is linked to.
@@ -87,6 +89,7 @@ func NewPeer(src *domain.Peer) *Peer {
 	return &Peer{
 		Identifier:          string(src.Identifier),
 		DisplayName:         src.DisplayName,
+		Group:               src.Group,
 		UserIdentifier:      string(src.UserIdentifier),
 		InterfaceIdentifier: string(src.InterfaceIdentifier),
 		Disabled:            src.IsDisabled(),
@@ -147,6 +150,7 @@ func NewDomainPeer(src *Peer) *domain.Peer {
 		PersistentKeepalive: ConfigOptionToDomain(src.PersistentKeepalive),
 		DisplayName:         src.DisplayName,
 		Identifier:          domain.PeerIdentifier(src.Identifier),
+		Group:               src.Group,
 		UserIdentifier:      domain.UserIdentifier(src.UserIdentifier),
 		InterfaceIdentifier: domain.InterfaceIdentifier(src.InterfaceIdentifier),
 		Disabled:            nil, // set below

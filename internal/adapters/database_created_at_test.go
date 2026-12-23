@@ -127,10 +127,10 @@ func TestMigration_FixesZeroCreatedAt(t *testing.T) {
 	require.NoError(t, db.First(&user, "identifier = ?", "zero-user").Error)
 	assert.Equal(t, updatedAt, user.CreatedAt, "created_at should be backfilled from updated_at")
 
-	// Verify schema version advanced to 4
+	// Verify schema version advanced to 5
 	var latest SysStat
 	require.NoError(t, db.Order("schema_version DESC").First(&latest).Error)
-	assert.Equal(t, uint64(4), latest.SchemaVersion)
+	assert.Equal(t, uint64(5), latest.SchemaVersion)
 }
 
 func TestMigration_DoesNotTouchValidCreatedAt(t *testing.T) {

@@ -8,11 +8,17 @@ import { disconnectReasonLabel } from "@/helpers/utils";
 import { notify } from "@kyvg/vue3-notification";
 import PeerViewModal from "@/components/PeerViewModal.vue";
 
+const props = defineProps({
+  section: {
+    type: String,
+    default: "activity",
+  },
+})
+
 const peers = peerStore()
 const interfaces = interfaceStore()
 
 const LIMIT = 30
-const PANEL_STATE_KEY = "wg-portal.activity-panels"
 const events = ref([])
 const problems = ref([])
 const loading = ref(false)
@@ -22,17 +28,7 @@ const problemsError = ref("")
 const windowHours = ref(168)
 const viewedPeerId = ref("")
 
-function loadPanelState() {
-  try {
-    return JSON.parse(localStorage.getItem(PANEL_STATE_KEY)) || {}
-  } catch (e) {
-    return {}
-  }
-}
-
-const savedPanelState = loadPanelState()
-const showProblems = ref(savedPanelState.problems === true)
-const showActivity = ref(savedPanelState.activity === true)
+const isActivity = computed(() => props.section === "activity")
 
 function isConnected(id) {
   return peers.hasStatistics && !!peers.Statistics(id).IsConnected
@@ -208,45 +204,40 @@ async function resetProblems() {
 
 async function refresh() {
   await peers.LoadStats()
-  await loadEvents()
-  await loadProblems()
+  if (isActivity.value) {
+    await loadEvents()
+  } else {
+    await loadProblems()
+  }
 }
 
 watch(() => (interfaces.GetSelected ? interfaces.GetSelected.Identifier : ""), () => {
-  loadEvents()
-  loadProblems()
-}, { immediate: true })
-
-watch(showProblems, (open) => {
-  if (open) {
+  if (isActivity.value) {
+    loadEvents()
+  } else {
     loadProblems()
   }
-})
+}, { immediate: true })
 
 watch(windowHours, () => {
-  loadProblems()
-})
-
-watch([showProblems, showActivity], () => {
-  localStorage.setItem(PANEL_STATE_KEY, JSON.stringify({
-    problems: showProblems.value,
-    activity: showActivity.value,
-  }))
+  if (!isActivity.value) {
+    loadProblems()
+  }
 })
 </script>
 
 <template>
   <PeerViewModal :peerId="viewedPeerId" :visible="viewedPeerId !== ''" @close="viewedPeerId = ''" />
 
-  <div class="card border-secondary mb-4">
-    <div class="card-header d-flex justify-content-between align-items-center" role="button" tabindex="0" @click="showActivity = !showActivity" @keydown.enter.prevent="showActivity = !showActivity">
-      <span><i class="fas" :class="showActivity ? 'fa-chevron-down' : 'fa-chevron-right'"></i> Activity</span>
-      <span class="d-flex gap-3 align-items-center" @click.stop>
+  <div v-if="isActivity" class="card border-secondary mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span>Activity</span>
+      <span class="d-flex gap-3 align-items-center">
         <a href="#" class="btn-link" title="Export CSV" @click.stop.prevent="exportActivity"><i class="fas fa-file-export"></i></a>
         <a href="#" class="btn-link" title="Refresh" @click.stop.prevent="refresh"><i class="fas fa-sync-alt"></i></a>
       </span>
     </div>
-    <div v-show="showActivity" class="card-body">
+    <div class="card-body">
       <p v-if="!peers.hasStatistics" class="text-muted mb-0">
         Peer statistics are not enabled, so activity cannot be calculated.
       </p>
@@ -298,10 +289,10 @@ watch([showProblems, showActivity], () => {
     </div>
   </div>
 
-  <div class="card border-secondary mb-4">
-    <div class="card-header d-flex justify-content-between align-items-center" role="button" tabindex="0" @click="showProblems = !showProblems" @keydown.enter.prevent="showProblems = !showProblems">
-      <span><i class="fas" :class="showProblems ? 'fa-chevron-down' : 'fa-chevron-right'"></i> Top 5 problematic devices</span>
-      <span class="d-flex gap-3 align-items-center" @click.stop>
+  <div v-else class="card border-secondary mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span>Top 5 problematic devices</span>
+      <span class="d-flex gap-3 align-items-center">
         <select v-model.number="windowHours" class="form-select form-select-sm w-auto" title="Statistics window" @click.stop>
           <option :value="24">Last 24h</option>
           <option :value="72">Last 72h</option>
@@ -314,7 +305,7 @@ watch([showProblems, showActivity], () => {
         <a href="#" class="btn-link" title="Refresh" @click.stop.prevent="loadProblems"><i class="fas fa-sync-alt"></i></a>
       </span>
     </div>
-    <div v-show="showProblems" class="card-body">
+    <div class="card-body">
       <p v-if="!peers.hasStatistics" class="text-muted mb-0">
         Peer statistics are not enabled, so problem devices cannot be calculated.
       </p>

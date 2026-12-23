@@ -1932,6 +1932,12 @@
                         }
                     ]
                 },
+                "Group": {
+                    "description": "Group is the name of the group the peer is assigned to.",
+                    "type": "string",
+                    "maxLength": 64,
+                    "example": "sales"
+                },
                 "Identifier": {
                     "description": "Identifier is the unique identifier of the peer. It is always equal to the public key of the peer.",
                     "type": "string",

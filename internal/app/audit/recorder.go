@@ -93,6 +93,9 @@ func (r *Recorder) connectToMessageBus() error {
 	if err := r.bus.Subscribe(app.TopicAuditStatisticsChanged, r.handleStatisticsEvent); err != nil {
 		return fmt.Errorf("failed to subscribe to %s: %w", app.TopicAuditStatisticsChanged, err)
 	}
+	if err := r.bus.Subscribe(app.TopicAuditGroupChanged, r.handleGroupEvent); err != nil {
+		return fmt.Errorf("failed to subscribe to %s: %w", app.TopicAuditGroupChanged, err)
+	}
 
 	return nil
 }
@@ -125,6 +128,14 @@ func (r *Recorder) handleStatisticsEvent(event domain.AuditEventWrapper[Statisti
 	err := r.db.SaveAuditEntry(context.Background(), r.statisticsEventToAuditEntry(event))
 	if err != nil {
 		slog.Error("failed to create audit entry for statistics event", "error", err)
+		return
+	}
+}
+
+func (r *Recorder) handleGroupEvent(event domain.AuditEventWrapper[GroupEvent]) {
+	err := r.db.SaveAuditEntry(context.Background(), r.groupEventToAuditEntry(event))
+	if err != nil {
+		slog.Error("failed to create audit entry for group event", "error", err)
 		return
 	}
 }
@@ -197,5 +208,32 @@ func (r *Recorder) statisticsEventToAuditEntry(event domain.AuditEventWrapper[St
 	if event.Event.Details == "" {
 		e.Message = fmt.Sprintf("%s: unknown statistics action", event.Event.Interface)
 	}
+	return &e
+}
+
+func (r *Recorder) groupEventToAuditEntry(event domain.AuditEventWrapper[GroupEvent]) *domain.AuditEntry {
+	contextUser := domain.GetUserInfo(event.Ctx)
+	e := domain.AuditEntry{
+		CreatedAt:   time.Now(),
+		Severity:    domain.AuditSeverityLevelLow,
+		ContextUser: contextUser.UserId(),
+		Origin:      fmt.Sprintf("group: %s", event.Event.Action),
+	}
+
+	switch event.Event.Action {
+	case "create":
+		e.Message = fmt.Sprintf("group %q created", event.Event.Group.Name)
+	case "update":
+		if event.Event.PreviousName != "" && event.Event.PreviousName != event.Event.Group.Name {
+			e.Message = fmt.Sprintf("group %q renamed to %q", event.Event.PreviousName, event.Event.Group.Name)
+		} else {
+			e.Message = fmt.Sprintf("group %q updated", event.Event.Group.Name)
+		}
+	case "delete":
+		e.Message = fmt.Sprintf("group %q deleted", event.Event.Group.Name)
+	default:
+		e.Message = fmt.Sprintf("%q: unknown group action", event.Event.Group.Name)
+	}
+
 	return &e
 }

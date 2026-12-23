@@ -101,6 +101,19 @@ definitions:
       time.Time:
         type: string
     type: object
+  model.Group:
+    properties:
+      Description:
+        description: an optional description of the group
+        type: string
+      Name:
+        description: the name of the group
+        example: sales
+        type: string
+      PeerCount:
+        description: the number of peers assigned to the group
+        type: integer
+    type: object
   model.Interface:
     properties:
       Addresses:
@@ -783,6 +796,156 @@ paths:
       summary: Get a CSRF token for the current session.
       tags:
       - Security
+  /group/{id}:
+    delete:
+      operationId: groups_handleDelete
+      parameters:
+      - description: The group name (base64url encoded)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No content if deletion was successful
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.Error'
+      summary: Delete the given group record.
+      tags:
+      - Group
+    get:
+      operationId: groups_handleSingleGet
+      parameters:
+      - description: The group name (base64url encoded)
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.Group'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.Error'
+      summary: Get a single group record.
+      tags:
+      - Group
+    put:
+      operationId: groups_handleUpdatePut
+      parameters:
+      - description: The current group name (base64url encoded)
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: The group data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.Group'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.Group'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.Error'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/model.Error'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.Error'
+      summary: Update the given group record.
+      tags:
+      - Group
+  /group/all:
+    get:
+      operationId: groups_handleAllGet
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/model.Group'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.Error'
+      summary: Get all group records.
+      tags:
+      - Group
+  /group/new:
+    post:
+      operationId: groups_handleCreatePost
+      parameters:
+      - description: The group data
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/model.Group'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.Group'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/model.Error'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/model.Error'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/model.Error'
+      summary: Create a new group record.
+      tags:
+      - Group
   /hostname:
     get:
       description: Nothing more to describe...
